@@ -42,14 +42,14 @@ Compose v2 groups them in one project. A fresh checkout starts only PostgreSQL.
 | Profile | Services | When to use it |
 | --- | --- | --- |
 | Default | `postgres` | Keep registry data in a persistent volume. |
-| `airflow` | `airflow`, `airflow-db` | Run the dashboard and its separate metadata database. |
+| `airflow` | `airflow` | Run the dashboard using a separate database on the registry PostgreSQL server. |
 | `mcp` | `dbt-mcp` | Query the registry through the local read-only server. |
 | `jobs` | `scraper`, `dbt` | Run one job at a time with `docker compose run --rm`. |
 | `chatgpt` | `gateway`, `tunnel` | Use the [temporary connection helper](#temporary-chatgpt-connection-from-windows) to supply the temporary URL and key. |
 
 After [Airflow setup](../airflow/README.md#first-time-setup) and
 [MCP setup](#local-dbt-mcp-and-csv-downloads), set `COMPOSE_PROFILES=airflow,mcp`
-in your local `.env` to manage all four long-running services together.
+in your local `.env` to manage all three long-running services together.
 
 ```sh
 docker compose up -d --wait

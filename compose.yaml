@@ -78,22 +78,6 @@ services:
       timeout: 10s
       retries: 4
 
-  airflow-db:
-    container_name: sfda-airflow-db
-    image: postgres:17
-    profiles: [airflow]
-    environment:
-      POSTGRES_USER: airflow
-      POSTGRES_DB: airflow
-      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-}
-    volumes:
-      - airflow_metadata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-
   airflow:
     container_name: sfda-airflow
     profiles: [airflow]
@@ -104,13 +88,10 @@ services:
     command: standalone
     ports:
       - "127.0.0.1:8080:8080"
-    depends_on:
-      <<: *registry-ready
-      airflow-db:
-        condition: service_healthy
+    depends_on: *registry-ready
     environment:
       <<: *registry
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-}@airflow-db/airflow
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-}@postgres/airflow
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__PARALLELISM: "1"
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -159,6 +140,5 @@ services:
 
 volumes:
   postgres_data:
-  airflow_metadata:
   airflow_state:
   airflow_logs:

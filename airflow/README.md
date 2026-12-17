@@ -59,16 +59,22 @@ before starting another scrape.
 Use Docker Compose v2. For validation, first [load data and build the views](../docs/README.md#run-the-first-page-on-windows).
 For an empty registry, start with **refresh** only when ready to collect all pages.
 
-Airflow keeps task history in a separate PostgreSQL container. Generate its
-password once in the project's ignored `.env` file. From PowerShell with the
+Airflow stores task history in the `airflow` database on the same PostgreSQL
+server as `drug_registry`. The setup script creates a separate login and saves
+its generated password in the ignored `.env` file. The scraper and dbt jobs
+still use the registry credentials. From PowerShell with the
 [project Python environment](../docs/README.md#run-locally) installed, run
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from dotenv import dotenv_values,set_key; import secrets; dotenv_values('.env').get('AIRFLOW_DB_PASSWORD') or set_key('.env','AIRFLOW_DB_PASSWORD',secrets.token_hex(32))"
+docker compose up -d --wait postgres
+.\.venv\Scripts\python.exe scripts/setup_airflow.py
 docker compose up -d --build --wait airflow
 ```
 
-Keep that password with the metadata volume. The dashboard uses a separate
+Keep the metadata password in `.env`. Back up both databases when moving
+the shared server. If upgrading from the separate Airflow container, stop
+Airflow and restore its metadata dump into the empty `airflow` database
+before starting the new service. The dashboard uses a separate
 password generated on first start. The original scraper, dbt and MCP can run
 without the optional Airflow profile.
 
@@ -76,11 +82,11 @@ without the optional Airflow profile.
 
 | Goal | Command from the project root |
 | --- | --- |
-| Check the containers | `docker compose ps airflow airflow-db` |
+| Check the containers | `docker compose ps airflow postgres` |
 | Inspect DAG import errors | `docker compose exec -T airflow airflow dags list-import-errors` |
 | Trigger validation from the terminal | `docker compose exec -T airflow airflow dags trigger sfda_pipeline` |
 | Rebuild after changes to scraper code, dbt models or dependencies | `docker compose up -d --build --wait airflow` |
-| Stop Airflow and its metadata database after tasks finish | `docker compose stop airflow airflow-db` |
+| Stop Airflow after tasks finish | `docker compose stop airflow` |
 
 The [DAG file](dags/sfda_pipeline.py) is mounted directly. Airflow picks up
 edits without an image rebuild. The task commands use a separate Python
