@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "drug-registry"
+version = "0.1.1"
+description = "Collect SFDA drug registrations through Drupal AJAX endpoints"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+
+[project.scripts]
+drug-registry = "drug_registry.cli.menu:main"
+drug-registry-scrape = "drug_registry.cli.scrape:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+drug_registry = ["sql/bronze/*.sql", "sql/dimensions/*.sql", "sql/history/*.sql"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}

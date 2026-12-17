@@ -1,0 +1,6 @@
+beautifulsoup4==4.15.0
+httpx==0.28.1
+questionary==2.1.1
+rich==14.2.0
+psycopg[binary]>=3.2,<4
+python-dotenv>=1,<2

@@ -1,0 +1,22 @@
+# Logical row grain and join hints only. These are not database constraints.
+grain:
+  latest_drugs: [drug_id]
+  registration_dates: [drug_id]
+  saudi_manufactured_drugs: [drug_id]
+  foreign_manufactured_drugs: [drug_id]
+  manufacturer_portfolio: [drug_id, manufacturer_id, manufacturer_name, manufacturer_country]
+  drug_manufacturers_by_run: [scrape_run_id, drug_id, manufacturer_id, manufacturer_name, manufacturer_country]
+  drugs_by_manufacturing_country: [manufacturer_country]
+  drug_categories_by_country: [manufacturer_country, atc_code]
+  drugs_by_registration_year: [registration_year]
+  foreign_manufacturing_counts: [scrape_run_id, manufacturer_country]
+  foreign_manufacturing_growth: [scrape_run_id, manufacturer_country]
+  saudi_drugs_by_agent: [agent]
+  saudi_manufacturers_product_counts: [manufacturer_id]
+relationships:
+  - [latest_drugs, registration_dates, [drug_id], one_to_one]
+  - [latest_drugs, manufacturer_portfolio, [drug_id], one_to_many]
+  - [latest_drugs, drug_manufacturers_by_run, [drug_id, scrape_run_id], one_to_many]
+  - [latest_drugs, saudi_manufactured_drugs, [drug_id], one_to_one]
+  - [latest_drugs, foreign_manufactured_drugs, [drug_id], one_to_one]
+  - [foreign_manufacturing_counts, foreign_manufacturing_growth, [scrape_run_id, manufacturer_country], one_to_one]

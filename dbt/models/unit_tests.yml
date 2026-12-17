@@ -1,0 +1,298 @@
+unit_tests:
+  - name: portfolio_uses_latest_manufacturers
+    model: manufacturer_portfolio
+    given:
+      - input: ref('latest_drugs')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2, trade_name: Drug A}
+          - {drug_id: 2, scrape_run_id: r2, trade_name: Drug B}
+      - input: ref('drug_manufacturers_by_run')
+        rows:
+          - {drug_id: 1, scrape_run_id: r1, manufacturer_id: 1, manufacturer_name: Old, manufacturer_country: India}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_id: 2, manufacturer_name: Maker, manufacturer_country: India}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_id: 2, manufacturer_name: Maker, manufacturer_country: India}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_id: 2, manufacturer_name: Maker, manufacturer_country: India}
+    expect:
+      rows:
+        - {drug_id: 1, trade_name: Drug A, manufacturer_id: 2, manufacturer_name: Maker}
+        - {drug_id: 2, trade_name: Drug B, manufacturer_id: 2, manufacturer_name: Maker}
+
+  - name: categories_count_drugs_once_per_code_country
+    model: drug_categories_by_country
+    given:
+      - input: ref('manufacturer_portfolio')
+        rows:
+          - {drug_id: 1, manufacturer_country: India, detail_atc_code_1: 'A01', detail_atc_code_2: 'B02'}
+          - {drug_id: 1, manufacturer_country: ' INDIA ', detail_atc_code_1: 'A01', detail_atc_code_2: 'B02'}
+          - {drug_id: 1, manufacturer_country: Germany, detail_atc_code_1: 'A01', detail_atc_code_2: 'B02'}
+          - {drug_id: 2, manufacturer_country: India, detail_atc_code_1: 'null', detail_atc_code_2: 'a01'}
+          - {drug_id: 3, manufacturer_country: null, detail_atc_code_1: 'null', detail_atc_code_2: ''}
+          - {drug_id: 4, manufacturer_country: India, detail_atc_code_1: 'A01', detail_atc_code_2: 'A01'}
+    expect:
+      rows:
+        - {manufacturer_country: india, atc_code: A01, drug_count: 3}
+        - {manufacturer_country: india, atc_code: B02, drug_count: 1}
+        - {manufacturer_country: germany, atc_code: A01, drug_count: 1}
+        - {manufacturer_country: germany, atc_code: B02, drug_count: 1}
+        - {manufacturer_country: unknown, atc_code: Unknown, drug_count: 1}
+
+  - name: registration_year_counts_include_year_only_and_unknown
+    model: drugs_by_registration_year
+    given:
+      - input: ref('latest_drugs')
+        rows:
+          - {drug_id: 1, registration_date_inferred: '2024-07-18'}
+          - {drug_id: 2, registration_date_inferred: '2024'}
+          - {drug_id: 3, registration_date_inferred: '1991'}
+          - {drug_id: 4, registration_date_inferred: null}
+          - {drug_id: 5, registration_date_inferred: null}
+    expect:
+      rows:
+        - {registration_year: 2024, drug_count: 2}
+        - {registration_year: 1991, drug_count: 1}
+        - {registration_year: null, drug_count: 2}
+
+  - name: country_counts_deduplicate_and_use_latest_run
+    model: drugs_by_manufacturing_country
+    given:
+      - input: ref('latest_drugs')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2}
+          - {drug_id: 2, scrape_run_id: r2}
+          - {drug_id: 3, scrape_run_id: r2}
+          - {drug_id: 4, scrape_run_id: r2}
+          - {drug_id: 5, scrape_run_id: r2}
+          - {drug_id: 6, scrape_run_id: r2}
+      - input: ref('drug_manufacturers_by_run')
+        rows:
+          - {drug_id: 1, scrape_run_id: r1, manufacturer_country: Saudi Arabia}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: ' INDIA '}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: Germany}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: null}
+          - {drug_id: 4, scrape_run_id: r2, manufacturer_country: 'null'}
+          - {drug_id: 5, scrape_run_id: r2, manufacturer_country: ' '}
+          - {drug_id: 6, scrape_run_id: r2, manufacturer_country: ' saudi ARABIA '}
+    expect:
+      rows:
+        - {manufacturer_country: India, drug_count: 2}
+        - {manufacturer_country: Germany, drug_count: 1}
+        - {manufacturer_country: Saudi Arabia, drug_count: 1}
+        - {manufacturer_country: Unknown, drug_count: 4}
+
+  - name: registration_dates_handle_formats_and_invalid_dates
+    model: registration_dates
+    given:
+      - input: source('registry', 'dim_drug')
+        rows:
+          - {drug_id: 1, detail_register_number: '1807245616'}
+          - {drug_id: 2, detail_register_number: '2902241234'}
+          - {drug_id: 3, detail_register_number: '2902231234'}
+          - {drug_id: 4, detail_register_number: '3104241234'}
+          - {drug_id: 5, detail_register_number: '0012241234'}
+          - {drug_id: 6, detail_register_number: '0113241234'}
+          - {drug_id: 7, detail_register_number: '28-149-91'}
+          - {drug_id: 8, detail_register_number: '1-585-09'}
+          - {drug_id: 9, detail_register_number: '201-37-00'}
+          - {drug_id: 10, detail_register_number: '28-149-49'}
+          - {drug_id: 11, detail_register_number: '28-149-50'}
+          - {drug_id: 12, detail_register_number: '28-149-99'}
+          - {drug_id: 13, detail_register_number: 'H-28-149-91'}
+          - {drug_id: 14, detail_register_number: '180724561'}
+          - {drug_id: 15, detail_register_number: '18072456160'}
+          - {drug_id: 16, detail_register_number: '28-149-1991'}
+          - {drug_id: 17, detail_register_number: null}
+          - {drug_id: 18, detail_register_number: 'null'}
+          - {drug_id: 19, detail_register_number: ''}
+          - {drug_id: 20, detail_register_number: '0101001234'}
+          - {drug_id: 21, detail_register_number: '28-149-91-extra'}
+    expect:
+      rows:
+        - {drug_id: 1, registration_date_inferred: '2024-07-18'}
+        - {drug_id: 2, registration_date_inferred: '2024-02-29'}
+        - {drug_id: 3, registration_date_inferred: null}
+        - {drug_id: 4, registration_date_inferred: null}
+        - {drug_id: 5, registration_date_inferred: null}
+        - {drug_id: 6, registration_date_inferred: null}
+        - {drug_id: 7, registration_date_inferred: '1991'}
+        - {drug_id: 8, registration_date_inferred: '2009'}
+        - {drug_id: 9, registration_date_inferred: '2000'}
+        - {drug_id: 10, registration_date_inferred: '2049'}
+        - {drug_id: 11, registration_date_inferred: '1950'}
+        - {drug_id: 12, registration_date_inferred: '1999'}
+        - {drug_id: 13, registration_date_inferred: null}
+        - {drug_id: 14, registration_date_inferred: null}
+        - {drug_id: 15, registration_date_inferred: null}
+        - {drug_id: 16, registration_date_inferred: null}
+        - {drug_id: 17, registration_date_inferred: null}
+        - {drug_id: 18, registration_date_inferred: null}
+        - {drug_id: 19, registration_date_inferred: null}
+        - {drug_id: 20, registration_date_inferred: '2000-01-01'}
+        - {drug_id: 21, registration_date_inferred: null}
+
+  - name: latest_drugs_reuses_registration_dates
+    model: latest_drugs
+    given:
+      - input: source('registry', 'dim_drug')
+        rows:
+          - {drug_id: 1, detail_register_number: '1807245616'}
+          - {drug_id: 2, detail_register_number: 'H0000000074'}
+      - input: ref('registration_dates')
+        rows:
+          - {drug_id: 1, registration_date_inferred: '2024-07-18'}
+          - {drug_id: 2, registration_date_inferred: null}
+      - input: source('registry', 'drug_scrape_history')
+        rows:
+          - {drug_id: 1, scrape_run_id: r1, source_row_number: 1, price: '10'}
+          - {drug_id: 1, scrape_run_id: r2, source_row_number: 1, price: '20'}
+          - {drug_id: 2, scrape_run_id: r2, source_row_number: 2, price: '30'}
+      - input: source('registry', 'scrape_run')
+        rows:
+          - {scrape_run_id: r1, scraped_at: '2026-01-01', imported_at: '2026-01-01'}
+          - {scrape_run_id: r2, scraped_at: '2026-01-02', imported_at: '2026-01-02'}
+    expect:
+      rows:
+        - {drug_id: 1, scrape_run_id: r2, price: '20', registration_date_inferred: '2024-07-18'}
+        - {drug_id: 2, scrape_run_id: r2, price: '30', registration_date_inferred: null}
+
+  - name: manufacturers_are_observed_per_run_not_accumulated
+    model: drug_manufacturers_by_run
+    given:
+      - input: source('raw_registry', 'sfda_drugs')
+        format: sql
+        fixture: raw_manufacturers
+      - input: source('registry', 'drug_scrape_history')
+        rows:
+          - {scrape_run_id: r1, source_row_number: 1, drug_id: 10}
+          - {scrape_run_id: r2, source_row_number: 1, drug_id: 10}
+      - input: source('registry', 'dim_manufacturer')
+        rows:
+          - {manufacturer_id: 1, manufacturer_name: India Maker, manufacturer_country: India}
+          - {manufacturer_id: 2, manufacturer_name: German Maker, manufacturer_country: Germany}
+    expect:
+      rows:
+        - {scrape_run_id: r1, drug_id: 10, manufacturer_id: 1, manufacturer_country: India}
+        - {scrape_run_id: r1, drug_id: 10, manufacturer_id: 2, manufacturer_country: Germany}
+        - {scrape_run_id: r2, drug_id: 10, manufacturer_id: 2, manufacturer_country: Germany}
+
+  - name: country_counts_handle_duplicates_and_missing_countries
+    model: foreign_manufacturing_counts
+    given:
+      - input: ref('drug_manufacturers_by_run')
+        rows:
+          - {scrape_run_id: r1, drug_id: 10, manufacturer_id: 1, manufacturer_country: India}
+          - {scrape_run_id: r1, drug_id: 10, manufacturer_id: 2, manufacturer_country: India}
+          - {scrape_run_id: r1, drug_id: 20, manufacturer_id: 3, manufacturer_country: Germany}
+          - {scrape_run_id: r1, drug_id: 30, manufacturer_id: 4, manufacturer_country: Saudi Arabia}
+          - {scrape_run_id: r1, drug_id: 40, manufacturer_id: 5, manufacturer_country: null}
+          - {scrape_run_id: r2, drug_id: 10, manufacturer_id: 1, manufacturer_country: India}
+      - input: source('registry', 'scrape_run')
+        rows:
+          - {scrape_run_id: r1, scraped_at: '2026-01-01', imported_at: '2026-01-01', is_full_scrape: true}
+          - {scrape_run_id: r2, scraped_at: '2026-01-02', imported_at: '2026-01-02', is_full_scrape: true}
+    expect:
+      rows:
+        - {scrape_run_id: r1, manufacturer_country: India, manufacturer_count: 2, product_count: 1}
+        - {scrape_run_id: r1, manufacturer_country: Germany, manufacturer_count: 1, product_count: 1}
+        - {scrape_run_id: r2, manufacturer_country: India, manufacturer_count: 1, product_count: 1}
+        - {scrape_run_id: r2, manufacturer_country: Germany, manufacturer_count: 0, product_count: 0}
+
+  - name: growth_handles_partial_first_and_zero_baselines
+    model: foreign_manufacturing_growth
+    given:
+      - input: ref('foreign_manufacturing_counts')
+        rows:
+          - {scrape_run_id: r1, scraped_at: '2026-01-01', imported_at: '2026-01-01', is_full_scrape: true, manufacturer_country: India, manufacturer_count: 1, product_count: 10}
+          - {scrape_run_id: r1, scraped_at: '2026-01-01', imported_at: '2026-01-01', is_full_scrape: true, manufacturer_country: Germany, manufacturer_count: 1, product_count: 4}
+          - {scrape_run_id: r1, scraped_at: '2026-01-01', imported_at: '2026-01-01', is_full_scrape: true, manufacturer_country: France, manufacturer_count: 0, product_count: 0}
+          - {scrape_run_id: r2, scraped_at: '2026-01-02', imported_at: '2026-01-02', is_full_scrape: false, manufacturer_country: India, manufacturer_count: 99, product_count: 999}
+          - {scrape_run_id: r3, scraped_at: '2026-01-03', imported_at: '2026-01-03', is_full_scrape: true, manufacturer_country: India, manufacturer_count: 2, product_count: 15}
+          - {scrape_run_id: r3, scraped_at: '2026-01-03', imported_at: '2026-01-03', is_full_scrape: true, manufacturer_country: Germany, manufacturer_count: 0, product_count: 0}
+          - {scrape_run_id: r3, scraped_at: '2026-01-03', imported_at: '2026-01-03', is_full_scrape: true, manufacturer_country: France, manufacturer_count: 1, product_count: 2}
+          - {scrape_run_id: r4, scraped_at: '2026-01-04', imported_at: '2026-01-04', is_full_scrape: null, manufacturer_country: India, manufacturer_count: 3, product_count: 18}
+          - {scrape_run_id: r5, scraped_at: '2026-01-05', imported_at: '2026-01-05', is_full_scrape: true, manufacturer_country: India, manufacturer_count: 2, product_count: 15}
+    expect:
+      rows:
+        - {scrape_run_id: r1, manufacturer_country: India, previous_run_id: null, product_growth: null, manufacturer_growth: null, product_growth_pct: null, comparison_status: first_full_scrape}
+        - {scrape_run_id: r1, manufacturer_country: Germany, previous_run_id: null, product_growth: null, manufacturer_growth: null, product_growth_pct: null, comparison_status: first_full_scrape}
+        - {scrape_run_id: r1, manufacturer_country: France, previous_run_id: null, product_growth: null, manufacturer_growth: null, product_growth_pct: null, comparison_status: first_full_scrape}
+        - {scrape_run_id: r2, manufacturer_country: India, previous_run_id: null, product_growth: null, manufacturer_growth: null, product_growth_pct: null, comparison_status: partial_scrape}
+        - {scrape_run_id: r3, manufacturer_country: India, previous_run_id: r1, product_growth: 5, manufacturer_growth: 1, product_growth_pct: '50.00', comparison_status: comparable}
+        - {scrape_run_id: r3, manufacturer_country: Germany, previous_run_id: r1, product_growth: -4, manufacturer_growth: -1, product_growth_pct: '-100.00', comparison_status: comparable}
+        - {scrape_run_id: r3, manufacturer_country: France, previous_run_id: r1, product_growth: 2, manufacturer_growth: 1, product_growth_pct: null, comparison_status: comparable}
+        - {scrape_run_id: r4, manufacturer_country: India, previous_run_id: null, product_growth: null, manufacturer_growth: null, product_growth_pct: null, comparison_status: scope_unknown}
+        - {scrape_run_id: r5, manufacturer_country: India, previous_run_id: r3, product_growth: 0, manufacturer_growth: 0, product_growth_pct: '0.00', comparison_status: comparable}
+
+  - name: saudi_manufactured_drugs_uses_latest_run
+    model: saudi_manufactured_drugs
+    given:
+      - input: ref('latest_drugs')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2}
+          - {drug_id: 2, scrape_run_id: r2}
+          - {drug_id: 3, scrape_run_id: r2}
+          - {drug_id: 4, scrape_run_id: r2}
+          - {drug_id: 5, scrape_run_id: r2}
+          - {drug_id: 6, scrape_run_id: r2}
+          - {drug_id: 7, scrape_run_id: r2}
+          - {drug_id: 8, scrape_run_id: r2}
+          - {drug_id: 9, scrape_run_id: r2}
+          - {drug_id: 10, scrape_run_id: r2}
+      - input: ref('drug_manufacturers_by_run')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: Saudi Arabia}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: Germany}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 3, scrape_run_id: r2, manufacturer_country: null}
+          - {drug_id: 5, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 5, scrape_run_id: r2, manufacturer_country: null}
+          - {drug_id: 6, scrape_run_id: r1, manufacturer_country: Saudi Arabia}
+          - {drug_id: 6, scrape_run_id: r2, manufacturer_country: Germany}
+          - {drug_id: 7, scrape_run_id: r1, manufacturer_country: India}
+          - {drug_id: 7, scrape_run_id: r2, manufacturer_country: Saudi Arabia}
+          - {drug_id: 8, scrape_run_id: r2, manufacturer_country: 'null'}
+          - {drug_id: 9, scrape_run_id: r2, manufacturer_country: ' '}
+          - {drug_id: 10, scrape_run_id: r2, manufacturer_country: ' saudi ARABIA '}
+    expect:
+      rows:
+        - {drug_id: 1, scrape_run_id: r2}
+        - {drug_id: 7, scrape_run_id: r2}
+        - {drug_id: 10, scrape_run_id: r2}
+
+  - name: foreign_manufactured_drugs_uses_latest_run
+    model: foreign_manufactured_drugs
+    given:
+      - input: ref('latest_drugs')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2}
+          - {drug_id: 2, scrape_run_id: r2}
+          - {drug_id: 3, scrape_run_id: r2}
+          - {drug_id: 4, scrape_run_id: r2}
+          - {drug_id: 5, scrape_run_id: r2}
+          - {drug_id: 6, scrape_run_id: r2}
+          - {drug_id: 7, scrape_run_id: r2}
+          - {drug_id: 8, scrape_run_id: r2}
+          - {drug_id: 9, scrape_run_id: r2}
+          - {drug_id: 10, scrape_run_id: r2}
+      - input: ref('drug_manufacturers_by_run')
+        rows:
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: Saudi Arabia}
+          - {drug_id: 1, scrape_run_id: r2, manufacturer_country: Germany}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 2, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 3, scrape_run_id: r2, manufacturer_country: null}
+          - {drug_id: 5, scrape_run_id: r2, manufacturer_country: India}
+          - {drug_id: 5, scrape_run_id: r2, manufacturer_country: null}
+          - {drug_id: 6, scrape_run_id: r1, manufacturer_country: Saudi Arabia}
+          - {drug_id: 6, scrape_run_id: r2, manufacturer_country: Germany}
+          - {drug_id: 7, scrape_run_id: r1, manufacturer_country: India}
+          - {drug_id: 7, scrape_run_id: r2, manufacturer_country: Saudi Arabia}
+          - {drug_id: 8, scrape_run_id: r2, manufacturer_country: 'null'}
+          - {drug_id: 9, scrape_run_id: r2, manufacturer_country: ' '}
+          - {drug_id: 10, scrape_run_id: r2, manufacturer_country: ' saudi ARABIA '}
+    expect:
+      rows:
+        - {drug_id: 2, scrape_run_id: r2}
+        - {drug_id: 6, scrape_run_id: r2}

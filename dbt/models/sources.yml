@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: registry
+    schema: public
+    description: Tables owned and populated by the Python scraper.
+    tables:
+      - name: dim_drug
+      - name: dim_manufacturer
+      - name: bridge_drug_manufacturer
+      - name: scrape_run
+      - name: drug_scrape_history
+  - name: raw_registry
+    schema: bronze
+    tables:
+      - name: sfda_drugs

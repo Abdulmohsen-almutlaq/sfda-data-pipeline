@@ -1,0 +1,9 @@
+-r ../dbt/requirements.txt
+dbt-mcp==2.10.4
+mcp==1.30.0
+psycopg2-binary==2.9.13
+cachetools>=5,<8
+starlette
+uvicorn
+httpx
+pglast==7.25

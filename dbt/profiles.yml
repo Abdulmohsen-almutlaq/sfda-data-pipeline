@@ -1,0 +1,13 @@
+drug_registry:
+  target: docker
+  outputs:
+    docker:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'postgres') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | int }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'drug_registry') }}"
+      user: "{{ env_var('POSTGRES_USER', 'drug_registry') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD') }}"
+      schema: analytics
+      threads: 2
+      connect_timeout: 10

@@ -1,0 +1,13 @@
+**
+!dbt/
+!dbt/**
+dbt/target
+dbt/logs
+dbt/dbt_packages
+dbt/.user.yml
+dbt/.env*
+!dbt_mcp_service/
+!dbt_mcp_service/requirements.lock
+!dbt_mcp_service/*.py
+!dbt_mcp_service/examples/
+!dbt_mcp_service/examples/localization_supply.sql

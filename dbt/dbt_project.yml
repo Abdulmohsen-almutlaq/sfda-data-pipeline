@@ -1,0 +1,11 @@
+name: drug_registry
+version: '1.0.0'
+config-version: 2
+profile: drug_registry
+model-paths: [models]
+test-paths: [tests]
+clean-targets: [target, dbt_packages]
+
+models:
+  drug_registry:
+    +materialized: view

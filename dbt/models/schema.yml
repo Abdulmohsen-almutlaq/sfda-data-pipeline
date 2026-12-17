@@ -1,0 +1,112 @@
+version: 2
+
+models:
+  - name: manufacturer_portfolio
+    description: One latest-run drug and manufacturer relationship, with the drug description and ATC codes. Manufacturer IDs may be unknown and drug IDs represent descriptions.
+    columns:
+      - name: drug_id
+        data_tests: [not_null]
+      - name: manufacturer_name
+        data_tests: [not_null]
+  - name: drug_categories_by_country
+    description: Counts distinct latest drug descriptions per ATC code and normalized manufacturing country, using both ATC fields. Unknown is used for missing country or both missing codes. Counts across codes and countries are not additive.
+    columns:
+      - name: manufacturer_country
+        data_tests: [not_null]
+      - name: atc_code
+        data_tests: [not_null]
+      - name: drug_count
+        data_tests: [not_null]
+  - name: drugs_by_registration_year
+    description: Latest drug-description counts by inferred registration year, including a SQL NULL year for unknown dates. This is registration year, not scrape year.
+    columns:
+      - name: registration_year
+        description: Year from either a YYYY-MM-DD or YYYY inferred value; NULL when unknown.
+        data_tests: [unique]
+      - name: drug_count
+        data_tests: [not_null]
+  - name: drugs_by_manufacturing_country
+    description: Latest drug-description counts per manufacturing country in each drug's latest scrape. A drug counts once per country; totals across countries are not additive. Unknown includes missing manufacturers and missing countries.
+    columns:
+      - name: manufacturer_country
+        data_tests: [unique, not_null]
+      - name: drug_count
+        data_tests: [not_null]
+  - name: registration_dates
+    description: Inferred registration dates for every drug description, reusable without scrape history.
+    columns:
+      - name: drug_id
+        data_tests: [unique, not_null]
+      - name: detail_register_number
+        description: Original registration number, preserved unchanged.
+      - name: registration_date_inferred
+        description: >
+          Inferred TEXT, not an officially confirmed SFDA date. Exactly ten digits
+          encode DDMMYY in the first six positions, assuming 20YY; valid calendar
+          dates become YYYY-MM-DD. Numeric legacy sequence-company-YY formats
+          become YYYY, with 00-49 mapped to 2000-2049 and 50-99 to 1950-1999.
+          Other formats, H numbers, missing values and invalid dates return SQL NULL.
+  - name: latest_drugs
+    description: Latest successful observation for each drug description, not each registration number.
+    columns:
+      - name: drug_id
+        data_tests: [unique, not_null]
+      - name: scrape_run_id
+        data_tests: [not_null]
+      - name: registration_date_inferred
+        description: Inferred full date or year supplied by the registration_dates model; unknown values are SQL NULL.
+  - name: saudi_manufactured_drugs
+    description: Latest drugs with at least one Saudi manufacturer recorded in that drug's latest scrape, including mixed-country production.
+    columns:
+      - name: drug_id
+        data_tests: [unique, not_null]
+  - name: foreign_manufactured_drugs
+    description: Latest drugs with manufacturers recorded in that drug's latest scrape whose countries are all known and outside Saudi Arabia. Mixed Saudi production and unknown countries are excluded.
+    columns:
+      - name: drug_id
+        data_tests: [unique, not_null]
+  - name: saudi_drugs_by_agent
+    description: Counts of Saudi-manufactured drug descriptions per complete agent field; multiple agents are not split.
+    columns:
+      - name: agent
+        data_tests: [unique, not_null]
+      - name: drug_count
+        data_tests: [not_null]
+  - name: saudi_manufacturers_product_counts
+    description: >
+      Product-description counts per manufacturer for observed drugs whose
+      recorded manufacturing countries are all Saudi Arabia. Foreign and unknown
+      countries are excluded. Relationships are accumulated across scrapes;
+      location does not establish ownership or full manufacturing-stage coverage.
+    columns:
+      - name: manufacturer_id
+        data_tests: [unique, not_null]
+      - name: manufacturer_name
+        description: Recorded manufacturer name; spelling variants remain separate IDs.
+      - name: product_count
+        description: Number of distinct descriptive drug IDs linked to this manufacturer.
+        data_tests: [not_null]
+      - name: total_saudi_manufacturers
+        description: Total qualifying manufacturer IDs, repeated on each row.
+        data_tests: [not_null]
+  - name: drug_manufacturers_by_run
+    description: Distinct drug/manufacturer relationships observed in each raw scrape, including all dynamic manufacturer slots.
+    columns:
+      - name: manufacturer_id
+        data_tests: [not_null]
+  - name: foreign_manufacturing_counts
+    description: Distinct manufacturers and drug descriptions per foreign country per run, including zero counts for absent countries.
+    columns:
+      - name: manufacturer_count
+        data_tests: [not_null]
+      - name: product_count
+        data_tests: [not_null]
+  - name: foreign_manufacturing_growth
+    description: Growth compared only between confirmed full scrapes; first, partial and unknown-scope runs have no growth calculation. Zero baselines have no percentage.
+    columns:
+      - name: comparison_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [scope_unknown, partial_scrape, first_full_scrape, comparable]
