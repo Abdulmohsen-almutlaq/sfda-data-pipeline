@@ -20,6 +20,18 @@ Looking only at the 41 foreign-manufactured paracetamol records would miss the 1
 
 > The registry records manufacturing locations. It cannot establish production volumes, sales demand or whether local manufacturing would be commercially viable.
 
+## Ask questions through ChatGPT
+
+The Model Context Protocol (MCP) server connects ChatGPT to the registry data stored in PostgreSQL. Once connected, you can ask a question in plain language without writing SQL or uploading a spreadsheet.
+
+> Which manufacturers have the most distinct drug registrations? Rank the top five inside Saudi Arabia and the top five abroad. Include ties and give me a CSV.
+
+For this question, ChatGPT can call `rank_manufacturers`. The server counts distinct registrations across the full manufacturer portfolio, ranks each group by manufacturing location and returns the results in chat with a temporary CSV download link.
+
+For custom questions, ChatGPT can inspect dbt models, join datasets and calculate metrics with `execute_readonly_sql`. The server validates SQL against approved models and uses a read-only database account.
+
+[Connect ChatGPT](docs/README.md#temporary-chatgpt-connection-from-windows) · [Explore MCP tools and CSV examples](docs/README.md#local-dbt-mcp-and-csv-downloads)
+
 ## Technology stack
 
 | Component | Technologies | Role in the pipeline |
