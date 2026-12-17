@@ -2,7 +2,7 @@
 
 **Which medicines registered in Saudi Arabia have no recorded Saudi manufacturer?**
 
-This project collects public drug registrations from the Saudi Food and Drug Authority (SFDA) and turns them into a searchable history of products, manufacturers and manufacturing locations. Analysts can compare suppliers, track changes between registry snapshots and export their findings as CSV files.
+This project collects public registrations from the [Saudi Food and Drug Authority (SFDA) drug list](https://www.sfda.gov.sa/en/drugs-list) and turns them into a searchable history of products, manufacturers and manufacturing locations. Analysts can compare suppliers, track changes between registry snapshots and export their findings as CSV files.
 
 ## What the data shows
 
