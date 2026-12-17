@@ -18,14 +18,18 @@ Looking only at the 41 foreign-manufactured paracetamol records would miss the 1
 
 [Reproduce this comparison in SQL](docs/README.md#reproduce-the-manufacturing-comparison) · [View the full localization ranking query](dbt_mcp_service/examples/localization_supply.sql)
 
-## How it works
-
-1. **Collect.** The Python scraper reads SFDA listing pages and opens each product record to collect details such as strength, dosage form, registered price and manufacturers.
-2. **Keep a history.** Each successful run produces a CSV archive. PostgreSQL links each observation to its scrape date, drug description and manufacturers so earlier records remain available.
-3. **Build and test reports.** dbt creates views for manufacturer portfolios, registration trends and manufacturing countries. Growth reports compare complete scrapes so a partial run cannot look like a sudden drop in products.
-4. **Ask a question.** Analysts can query PostgreSQL directly or connect an AI assistant through the read-only MCP server. The server can run analytical SQL and return the results as a downloadable CSV.
-
 > The registry records manufacturing locations. It cannot establish production volumes, sales demand or whether local manufacturing would be commercially viable.
+
+## Technology stack
+
+| Component | Technologies | Role in the pipeline |
+|---|---|---|
+| [Data ingestion](src/drug_registry/pipeline.py) | Python, asyncio, HTTPX, Beautiful Soup | Fetch SFDA pages concurrently and extract drug details, prices and manufacturers. |
+| [Storage](src/drug_registry/exports/postgres/) | PostgreSQL 17, Psycopg | Preserve raw records and track drug prices and manufacturer relationships across scrapes. |
+| [Data modeling](dbt/models/) | SQL, dbt Core, dbt-postgres | Build analytical views for manufacturer portfolios, registration trends and changes between complete registry snapshots. |
+| [Analytics and reporting](dbt_mcp_service/) | Model Context Protocol (MCP), dbt-mcp, pglast | Let AI assistants discover models, run validated read-only SQL and export results as CSV. |
+| [Testing](tests/) | Python unittest, dbt tests | Check scraper behavior, database uploads, model logic and data integrity. |
+| [Deployment](compose.yaml) | Docker, Docker Compose | Run PostgreSQL and the MCP server alongside on-demand scraper and dbt jobs. |
 
 ## Get started
 
