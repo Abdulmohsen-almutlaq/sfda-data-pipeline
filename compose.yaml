@@ -29,6 +29,7 @@ x-temporary: &temporary
 
 services:
   postgres:
+    container_name: sfda-registry-db
     image: postgres:17
     restart: unless-stopped
     environment:
@@ -57,6 +58,7 @@ services:
     command: [build]
 
   dbt-mcp:
+    container_name: sfda-mcp
     profiles: [mcp]
     build:
       context: .
@@ -77,6 +79,7 @@ services:
       retries: 4
 
   airflow-db:
+    container_name: sfda-airflow-db
     image: postgres:17
     profiles: [airflow]
     environment:
@@ -92,6 +95,7 @@ services:
       retries: 12
 
   airflow:
+    container_name: sfda-airflow
     profiles: [airflow]
     image: sfda-airflow:3.4.1
     build:
