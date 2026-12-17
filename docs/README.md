@@ -36,10 +36,33 @@ For a **full registry run**, repeat the last two commands without `--end 0`. Use
 
 ## Docker and unattended VPS runs
 
-Docker Compose runs PostgreSQL, the Python scraper, dbt and an optional MCP server.
-The host needs Docker Engine with Compose v2; Python and dbt run inside the
-containers. PostgreSQL stays running, while the two jobs exit when finished.
-The `jobs` profile keeps a plain `docker compose up -d` from starting a scrape.
+The root [compose.yaml](../compose.yaml) manages all SFDA containers. Docker
+Compose v2 groups them in one project. A fresh checkout starts only PostgreSQL.
+
+| Profile | Services | When to use it |
+| --- | --- | --- |
+| Default | `postgres` | Keep registry data in a persistent volume. |
+| `airflow` | `airflow`, `airflow-db` | Run the dashboard and its separate metadata database. |
+| `mcp` | `dbt-mcp` | Query the registry through the local read-only server. |
+| `jobs` | `scraper`, `dbt` | Run one job at a time with `docker compose run --rm`. |
+| `chatgpt` | `gateway`, `tunnel` | Use the [temporary connection helper](#temporary-chatgpt-connection-from-windows) to supply the temporary URL and key. |
+
+After [Airflow setup](../airflow/README.md#first-time-setup) and
+[MCP setup](#local-dbt-mcp-and-csv-downloads), set `COMPOSE_PROFILES=airflow,mcp`
+in your local `.env` to manage all four long-running services together.
+
+```sh
+docker compose up -d --wait
+docker compose ps
+docker compose logs --tail 30 airflow
+docker compose stop
+```
+
+Keep `jobs` and `chatgpt` out of automatic startup. Enabling all profiles
+can launch a full scrape. Avoid `docker compose down -v` because it deletes
+the project's named volumes. Stop any temporary tunnel with the helper first.
+
+### Linux and scheduled runs
 
 For a new Linux/VPS checkout, run from the project folder:
 
@@ -461,7 +484,7 @@ Start Docker Desktop, then run from the project folder:
 # For a new checkout; if .env already exists, add settings from .env.example.
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .venv\Scripts\python.exe -m pip install -e .
-docker compose up -d --wait
+docker compose up -d --wait postgres
 .venv\Scripts\python.exe scripts\initialize_database.py
 .venv\Scripts\python.exe scripts\check_postgres_connection.py
 .venv\Scripts\python.exe -m drug_registry

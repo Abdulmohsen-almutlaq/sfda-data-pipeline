@@ -1,3 +1,32 @@
+# Run local services with docker compose up -d --wait dbt-mcp airflow.
+# Scraper and dbt are one-shot jobs. Only the tunnel helper starts public access.
+x-registry-host: &registry-host
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
+
+x-registry: &registry
+  <<: *registry-host
+  POSTGRES_USER: ${POSTGRES_USER:-drug_registry}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drug_registry_local}
+
+x-registry-ready: &registry-ready
+  postgres:
+    condition: service_healthy
+
+x-job: &job
+  profiles: [jobs]
+  init: true
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"
+  environment: *registry
+  depends_on: *registry-ready
+
+x-temporary: &temporary
+  profiles: [chatgpt]
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
 services:
   postgres:
     image: postgres:17
@@ -18,35 +47,13 @@ services:
 
   scraper:
     build: .
-    profiles: [jobs]
-    init: true
-    user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
-      POSTGRES_USER: ${POSTGRES_USER:-drug_registry}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drug_registry_local}
+    <<: *job
     volumes:
       - ./output:/app/output
-    depends_on:
-      postgres:
-        condition: service_healthy
 
   dbt:
     build: ./dbt
-    profiles: [jobs]
-    init: true
-    user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
-      POSTGRES_USER: ${POSTGRES_USER:-drug_registry}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drug_registry_local}
-    depends_on:
-      postgres:
-        condition: service_healthy
+    <<: *job
     command: [build]
 
   dbt-mcp:
@@ -58,15 +65,11 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
+      <<: *registry-host
       POSTGRES_USER: sfda_csv_reader
       POSTGRES_PASSWORD: ${DBT_MCP_PASSWORD:-}
       MCP_BIND: 0.0.0.0
-    depends_on:
-      postgres:
-        condition: service_healthy
+    depends_on: *registry-ready
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
       interval: 15s
@@ -98,11 +101,11 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
+      <<: *registry-ready
       airflow-db:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
     environment:
+      <<: *registry
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-}@airflow-db/airflow
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__PARALLELISM: "1"
@@ -113,11 +116,6 @@ services:
       AIRFLOW__API__WORKERS: "1"
       AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
       AIRFLOW__METRICS__STATSD_ON: "false"
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
-      POSTGRES_USER: ${POSTGRES_USER:-drug_registry}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drug_registry_local}
       DBT_PROFILES_DIR: /opt/sfda/dbt
       DBT_TARGET_PATH: /tmp/dbt-target
       DBT_LOG_PATH: /tmp/dbt-logs
@@ -133,6 +131,27 @@ services:
       timeout: 12s
       start_period: 90s
       retries: 4
+
+  # The helper supplies one-hour credentials and the dynamic public URL at runtime.
+  gateway:
+    <<: *temporary
+    image: ${COMPOSE_PROJECT_NAME}-dbt-mcp
+    pull_policy: never
+    read_only: true
+    command: ["python", "gateway.py"]
+    environment:
+      - PUBLIC_BASE
+      - TEST_KEY
+      - EXPIRES_AT
+    volumes:
+      - ./scripts/chatgpt_gateway.py:/app/gateway.py:ro
+
+  tunnel:
+    <<: *temporary
+    image: sfda-test-ssh
+    build:
+      context: scripts
+      dockerfile: tunnel.Dockerfile
 
 volumes:
   postgres_data:

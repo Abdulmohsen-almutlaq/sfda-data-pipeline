@@ -1,7 +1,6 @@
 """Run from the project root with Python. Only the temporary gateway is public."""
 
 import csv
-import json
 import os
 import re
 import secrets
@@ -15,9 +14,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 URL_FILE = ROOT / ".venv" / "chatgpt-mcp-url.txt"
-TUNNEL = "sfda-test-tunnel"
-GATEWAY = "sfda-test-gateway"
-LABEL = "sfda.temporary-chatgpt=true"
+COMPOSE = ("compose", "--profile", "chatgpt")
+RUN = (*COMPOSE, "run", "--rm", "-d", "--no-deps", "--use-aliases")
 
 
 def docker(*args, env=None):
@@ -37,7 +35,7 @@ def docker(*args, env=None):
 
 
 def stop():
-    ids = docker("ps", "-q", "--filter", f"label={LABEL}").split()
+    ids = docker(*COMPOSE, "ps", "-aq", "tunnel", "gateway").split()
     if ids:
         docker("stop", *ids)
     URL_FILE.unlink(missing_ok=True)
@@ -104,31 +102,14 @@ def verify(url):
 
 def start():
     docker("compose", "up", "-d", "--wait", "dbt-mcp")
-    container = docker("compose", "ps", "-q", "dbt-mcp")
-    network = next(
-        iter(
-            json.loads(
-                docker(
-                    "inspect",
-                    "--format",
-                    "{{json .NetworkSettings.Networks}}",
-                    container,
-                )
-            )
-        )
-    )
-    image = docker("inspect", "--format", "{{.Image}}", container)
-    common = ("run", "-d", "--rm", "--label", LABEL, "--network", network)
-    docker("build", "-t", "sfda-test-ssh", "-f", "scripts/tunnel.Dockerfile", "scripts")
+    docker(*COMPOSE, "build", "tunnel")
     stop()
     started = int(time.time())
     try:
-        docker(
-            *common, "--name", TUNNEL, "--init", "--cap-drop", "ALL", "sfda-test-ssh"
-        )
+        tunnel = docker(*RUN, "tunnel", "a.pinggy.io").splitlines()[-1]
         for _ in range(25):
             match = re.search(
-                r"https://[a-z0-9-]+\.free\.pinggy\.net\b", docker("logs", TUNNEL)
+                r"https://[a-z0-9-]+\.free\.pinggy\.net\b", docker("logs", tunnel)
             )
             if match:
                 break
@@ -138,28 +119,9 @@ def start():
         base = match.group()
         key = secrets.token_urlsafe(36)
         expires = started + 3600
-        gateway = Path(__file__).with_name("chatgpt_gateway.py").resolve()
         docker(
-            *common,
-            "--name",
-            GATEWAY,
-            "--init",
-            "--read-only",
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
-            "--env",
-            "PUBLIC_BASE",
-            "--env",
-            "TEST_KEY",
-            "--env",
-            "EXPIRES_AT",
-            "--mount",
-            f"type=bind,source={gateway},target=/app/gateway.py,readonly",
-            image,
-            "python",
-            "gateway.py",
+            *RUN,
+            "gateway",
             env=dict(
                 os.environ, PUBLIC_BASE=base, TEST_KEY=key, EXPIRES_AT=str(expires)
             ),
