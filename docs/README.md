@@ -1,16 +1,37 @@
 # SFDA Data Pipeline guide
 
-[Project overview](../README.md) ? [Database reference](database-reference.md)
+[Project overview](../README.md) · [Database reference](database-reference.md)
 
 Run commands from the project root. Choose a section based on what you want to do.
 
 | Task | Guide |
 | --- | --- |
-| Run the pipeline | [Docker and Linux](#docker-and-unattended-vps-runs) ? [Local Python](#run-locally) |
-| Understand the reports | [dbt views](#dbt-views) ? [Registration dates](#inferred-registration-dates) ? [Manufacturing growth](#foreign-manufacturing-growth) |
-| Work on the scraper | [Project structure](#project-structure) ? [Code walkthrough](#learn-the-code) ? [Where to make a change](#where-to-make-a-change) ? [SFDA requests](#endpoint-behavior) |
-| Manage data | [Saved results](#saved-results) ? [PostgreSQL setup](#start-postgresql-with-docker) ? [Scrape history](#drug-scrape-history) ? [Integration tests](#database-integration-tests) |
-| Use the analytics tools | [Local MCP and CSV](#local-dbt-mcp-and-csv-downloads) ? [ChatGPT on Windows](#temporary-chatgpt-connection-from-windows) ? [MCP maintenance](#maintaining-dbt-mcp) |
+| Run the pipeline | [Windows quickstart](#run-the-first-page-on-windows) · [Docker and Linux](#docker-and-unattended-vps-runs) · [Local Python](#run-locally) |
+| Understand the reports | [dbt views](#dbt-views) · [Registration dates](#inferred-registration-dates) · [Manufacturing growth](#foreign-manufacturing-growth) |
+| Work on the scraper | [Project structure](#project-structure) · [Code walkthrough](#learn-the-code) · [Where to make a change](#where-to-make-a-change) · [SFDA requests](#endpoint-behavior) |
+| Manage data | [Saved results](#saved-results) · [PostgreSQL setup](#start-postgresql-with-docker) · [Scrape history](#drug-scrape-history) · [Integration tests](#database-integration-tests) |
+| Use the analytics tools | [Local MCP and CSV](#local-dbt-mcp-and-csv-downloads) · [ChatGPT on Windows](#temporary-chatgpt-connection-from-windows) · [MCP maintenance](#maintaining-dbt-mcp) |
+
+## Run the first page on Windows
+
+Install Docker with Compose v2. From the project root, create a local configuration if you don't already have one.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set `POSTGRES_PASSWORD` in `.env` before starting a new database. Then run these commands in PowerShell, continuing only if each step succeeds.
+
+```powershell
+docker compose build scraper dbt
+docker compose up -d --wait postgres
+docker compose run --rm -T scraper --end 0
+docker compose run --rm -T dbt build
+```
+
+Check `output/sfda_drugs.csv` for the first page and `analytics.latest_drugs` in PostgreSQL for the latest observation of each drug description. Each successful scrape is archived under `output/runs/`.
+
+For a **full registry run**, repeat the last two commands without `--end 0`. Use a full run before drawing registry-wide conclusions.
 
 ## Docker and unattended VPS runs
 
@@ -134,6 +155,33 @@ Adapter/engine versions are pinned in `dbt/requirements.txt`. dbt artifacts and
 logs are temporary inside each job container, while console output can be
 captured by the host. A first-ever dbt build needs the source tables: run a
 successful scrape first, or create empty tables with the initialization script.
+
+### Reproduce the manufacturing comparison
+
+After a full scrape and a successful dbt build, run this query in PostgreSQL.
+It matches the complete scientific name after trimming spaces and normalizing
+case. Combination products with additional ingredients have separate names.
+
+```sql
+SELECT
+    upper(trim(d.scientific_name)) AS scientific_name,
+    count(*) AS drug_descriptions,
+    count(s.drug_id) AS includes_saudi,
+    count(f.drug_id) AS foreign_only,
+    count(*) - count(s.drug_id) - count(f.drug_id) AS unclassified
+FROM analytics.latest_drugs AS d
+LEFT JOIN analytics.saudi_manufactured_drugs AS s USING (drug_id)
+LEFT JOIN analytics.foreign_manufactured_drugs AS f USING (drug_id)
+WHERE upper(trim(d.scientific_name)) IN (
+    'PARACETAMOL', 'IBUPROFEN', 'DARBEPOETIN ALFA'
+)
+GROUP BY 1
+ORDER BY drug_descriptions DESC;
+```
+
+The query counts each drug description once, even if the registry lists
+several manufacturers. The [project overview](../README.md) shows the results
+from 28 November 2026. Later scrapes can change these counts.
 
 ### Inferred registration dates
 

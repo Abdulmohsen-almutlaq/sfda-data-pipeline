@@ -1,37 +1,32 @@
 # SFDA Data Pipeline
 
-This pipeline collects drug registrations from the Saudi Food and Drug Authority (SFDA), tracks changes in PostgreSQL and builds analytical views with dbt. A read-only MCP server lets you query the views and download CSV reports.
+**Which medicines registered in Saudi Arabia have no recorded Saudi manufacturer?**
 
-```text
-SFDA registry → Python scraper → PostgreSQL → dbt views → MCP and CSV reports
-```
+This project collects public drug registrations from the Saudi Food and Drug Authority (SFDA) and turns them into a searchable history of products, manufacturers and manufacturing locations. Analysts can compare suppliers, track changes between registry snapshots and export their findings as CSV files.
 
-Use it to compare manufacturers by registration count, identify drugs with only foreign manufacturers, or track manufacturing trends across full registry snapshots. Registration counts measure product listings, not sales or production volume.
+## What the data shows
 
-## Run the first page
+The 28 November 2026 snapshot contained **9,210 drug descriptions** across **9,208 distinct registration numbers**. Here are three examples grouped by scientific name.
 
-Install Docker with Compose v2. From the project root, create a local configuration if you don't already have one.
+| Scientific name | Drug descriptions | At least one Saudi manufacturer | Only foreign manufacturers |
+|---|---:|---:|---:|
+| Paracetamol | 59 | 18 | 41 |
+| Ibuprofen | 44 | 17 | 27 |
+| Darbepoetin alfa | 11 | 0 | 11 |
 
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
+Looking only at the 41 foreign-manufactured paracetamol records would miss the 18 that list a Saudi manufacturer. The pipeline checks the entire group before flagging a potential gap. Of these three names, only **darbepoetin alfa** qualifies. All 11 records list foreign manufacturers and every manufacturing country is known.
 
-Set `POSTGRES_PASSWORD` in `.env` before starting a new database. Then run these commands in PowerShell, continuing only if each step succeeds.
+[Reproduce this comparison in SQL](docs/README.md#reproduce-the-manufacturing-comparison) · [View the full localization ranking query](dbt_mcp_service/examples/localization_supply.sql)
 
-```powershell
-docker compose build scraper dbt
-docker compose up -d --wait postgres
-docker compose run --rm -T scraper --end 0
-docker compose run --rm -T dbt build
-```
+## How it works
 
-Check `output/sfda_drugs.csv` for the first page and `analytics.latest_drugs` in PostgreSQL for the latest observation of each drug description. Each successful scrape is archived under `output/runs/`.
+1. **Collect.** The Python scraper reads SFDA listing pages and opens each product record to collect details such as strength, dosage form, registered price and manufacturers.
+2. **Keep a history.** Each successful run produces a CSV archive. PostgreSQL links each observation to its scrape date, drug description and manufacturers so earlier records remain available.
+3. **Build and test reports.** dbt creates views for manufacturer portfolios, registration trends and manufacturing countries. Growth reports compare complete scrapes so a partial run cannot look like a sudden drop in products.
+4. **Ask a question.** Analysts can query PostgreSQL directly or connect an AI assistant through the read-only MCP server. The server can run analytical SQL and return the results as a downloadable CSV.
 
-For a **full registry run**, repeat the last two commands without `--end 0`. Use a full run before drawing registry-wide conclusions.
+> The registry records manufacturing locations. It cannot establish production volumes, sales demand or whether local manufacturing would be commercially viable.
 
-## Documentation
+## Get started
 
-- [Pipeline guide](docs/README.md) — Linux deployment, local Python setup, testing and code walkthrough
-- [Database reference](docs/database-reference.md) — tables, identifiers and joins
-- [Analytics and CSV exports](docs/README.md#local-dbt-mcp-and-csv-downloads) — read-only SQL, manufacturer rankings and localization reports
-- [Connect ChatGPT](docs/README.md#temporary-chatgpt-connection-from-windows) — temporary access from Windows
+[Windows quickstart](docs/README.md#run-the-first-page-on-windows) · [Linux and Docker](docs/README.md#docker-and-unattended-vps-runs) · [Connect ChatGPT](docs/README.md#temporary-chatgpt-connection-from-windows) · [Database reference](docs/database-reference.md) · [Full guide](docs/README.md)
