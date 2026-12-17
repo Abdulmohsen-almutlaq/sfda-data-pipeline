@@ -73,5 +73,69 @@ services:
       timeout: 10s
       retries: 4
 
+  airflow-db:
+    image: postgres:17
+    profiles: [airflow]
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-}
+    volumes:
+      - airflow_metadata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  airflow:
+    profiles: [airflow]
+    image: sfda-airflow:3.4.1
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    command: standalone
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-}@airflow-db/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__PARALLELISM: "1"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "sfda:admin"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/state/passwords.json
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+      AIRFLOW__METRICS__STATSD_ON: "false"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-drug_registry}
+      POSTGRES_USER: ${POSTGRES_USER:-drug_registry}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drug_registry_local}
+      DBT_PROFILES_DIR: /opt/sfda/dbt
+      DBT_TARGET_PATH: /tmp/dbt-target
+      DBT_LOG_PATH: /tmp/dbt-logs
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./output:/opt/sfda/output
+      - airflow_state:/opt/airflow/state
+      - airflow_logs:/opt/airflow/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/api/v2/monitor/health', timeout=5); u.urlopen('http://localhost:8974/health', timeout=5)"]
+      interval: 15s
+      timeout: 12s
+      start_period: 90s
+      retries: 4
+
 volumes:
   postgres_data:
+  airflow_metadata:
+  airflow_state:
+  airflow_logs:

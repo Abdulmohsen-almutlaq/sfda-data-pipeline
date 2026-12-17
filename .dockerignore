@@ -1,5 +1,6 @@
 .git
 .github
+airflow
 .ruff_cache
 .pytest_cache
 docs

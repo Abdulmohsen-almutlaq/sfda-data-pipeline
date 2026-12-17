@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!src/drug_registry/
+!src/drug_registry/**
+!dbt/
+!dbt/**
+dbt/target
+dbt/logs
+dbt/dbt_packages
+dbt/.user.yml
+**/.env*
+**/__pycache__
+**/*.pyc

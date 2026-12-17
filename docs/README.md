@@ -6,6 +6,7 @@ Run commands from the project root. Choose a section based on what you want to d
 
 | Task | Guide |
 | --- | --- |
+| Orchestrate and monitor runs | [Airflow walkthrough](../airflow/README.md) |
 | Run the pipeline | [Windows quickstart](#run-the-first-page-on-windows) · [Docker and Linux](#docker-and-unattended-vps-runs) · [Local Python](#run-locally) |
 | Understand the reports | [dbt views](#dbt-views) · [Registration dates](#inferred-registration-dates) · [Manufacturing growth](#foreign-manufacturing-growth) |
 | Work on the scraper | [Project structure](#project-structure) · [Code walkthrough](#learn-the-code) · [Where to make a change](#where-to-make-a-change) · [SFDA requests](#endpoint-behavior) |
