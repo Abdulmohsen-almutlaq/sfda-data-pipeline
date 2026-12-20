@@ -18,28 +18,25 @@ Open [Airflow](http://127.0.0.1:8080). Sign in as **sfda** using the value
 beside `sfda` in the JSON file. Keep the password private.
 
 1. Click **Dags** and open **sfda_pipeline**. Unpause it if necessary.
-2. Click **Trigger** (the play icon). Leave **mode** set to **validate** and confirm.
+2. Click **Trigger** (the play icon). Confirm the run. There is no mode selector.
 3. Open **Runs**, select the new run, then open **Graph**. Follow the arrows.
 4. Select **test_existing** and open **Logs**. Find the dbt summary near the end.
    Check the number of passed, failed and skipped tests.
 
-## Read the graph
+## Choose a workflow
 
-A DAG is a directed acyclic graph. Each box is a task. An arrow means the
-downstream task waits for its upstream dependency.
+| DAG | Tasks in execution order |
+| --- | --- |
+| `sfda_pipeline` | check_connection -> test_existing |
+| `sfda_refresh` | check_connection -> scrape_and_load -> build_and_test |
 
-```mermaid
-flowchart LR
-    A[check_connection] --> B{choose_mode}
-    B -->|validate| C[test_existing]
-    B -->|refresh| D[scrape_and_load]
-    D --> E[build_and_test]
-```
+Select the DAG by name before triggering it. Older runs retain their original
+branch history. Update any clients that previously sent a refresh mode to
+trigger `sfda_refresh` directly. Run one workflow at a time.
 
 | Task | What to look for in the logs |
 | --- | --- |
 | `check_connection` | `dbt debug --connection` checks the connection to the registry database. It retries once after 30 seconds. |
-| `choose_mode` | Airflow reads your selection and marks the unused path **skipped**. |
 | `test_existing` | `dbt test` checks existing models and fixtures without collecting a new snapshot. |
 | `scrape_and_load` | The scraper collects **all pages**, writes the latest CSV, archives the run and uploads it to PostgreSQL. |
 | `build_and_test` | After a successful upload, `dbt build` builds and tests the analytical views. |
@@ -57,7 +54,7 @@ before starting another scrape.
 ## First-time setup
 
 Use Docker Compose v2. For validation, first [load data and build the views](../docs/README.md#run-the-first-page-on-windows).
-For an empty registry, start with **refresh** only when ready to collect all pages.
+For an empty registry, start with **sfda_refresh** only when ready to collect all pages.
 
 Airflow stores task history in the `airflow` database on the same PostgreSQL
 server as `drug_registry`. The setup script creates a separate login and saves
@@ -99,6 +96,5 @@ The UI listens on loopback. It is intended for a trusted developer machine.
 Only load trusted DAGs because tasks have access to registry credentials.
 On Linux, the mounted output directory must be writable by container UID 50000.
 
-The DAG has no schedule. It accepts one active run at a time. If you later
-add a schedule, the default mode still runs validation. Keep catchup disabled
+Both DAGs are manual. Each accepts one active run at a time. Keep catchup disabled
 because scraping today's registry cannot reproduce a past snapshot.
