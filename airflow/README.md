@@ -17,27 +17,30 @@ docker compose exec -T airflow cat /opt/airflow/state/passwords.json
 Open [Airflow](http://127.0.0.1:8080). Sign in as **sfda** using the value
 beside `sfda` in the JSON file. Keep the password private.
 
-1. Click **Dags** and open **sfda_pipeline**. Unpause it if necessary.
-2. Click **Trigger** (the play icon). Confirm the run. There is no mode selector.
-3. Open **Runs**, select the new run, then open **Graph**. Follow the arrows.
-4. Select **test_existing** and open **Logs**. Find the dbt summary near the end.
-   Check the number of passed, failed and skipped tests.
+**Every new trigger starts a full scrape.** Remove any previous automated
+validation triggers before enabling this DAG. Historical runs keep their old task names.
 
-## Choose a workflow
+1. Click **Dags** and open **sfda_pipeline**. Inspect **Graph** first.
+2. When ready to collect every page, unpause the DAG and click **Trigger**.
+3. Open **Runs**, select the new run and open **Graph**.
+4. Select **build_and_test** and open **Logs** to read the dbt summary.
 
-| DAG | Tasks in execution order |
-| --- | --- |
-| `sfda_pipeline` | check_connection -> test_existing |
-| `sfda_refresh` | check_connection -> scrape_and_load -> build_and_test |
+## Read the DAG
 
-Select the DAG by name before triggering it. Older runs retain their original
-branch history. Update any clients that previously sent a refresh mode to
-trigger `sfda_refresh` directly. Run one workflow at a time.
+The [Python file](dags/sfda_pipeline.py) defines three commands. Airflow reads
+the file to discover tasks. It executes the commands when a run starts.
+
+```python
+check_connection >> scrape_and_load >> build_and_test
+```
+
+Each arrow requires the previous task to succeed. The tasks share data through
+PostgreSQL and the archive directory. Only task status and logs are needed in
+Airflow, so the operators disable automatic output capture in XCom.
 
 | Task | What to look for in the logs |
 | --- | --- |
 | `check_connection` | `dbt debug --connection` checks the connection to the registry database. It retries once after 30 seconds. |
-| `test_existing` | `dbt test` checks existing models and fixtures without collecting a new snapshot. |
 | `scrape_and_load` | The scraper collects **all pages**, writes the latest CSV, archives the run and uploads it to PostgreSQL. |
 | `build_and_test` | After a successful upload, `dbt build` builds and tests the analytical views. |
 
@@ -53,8 +56,8 @@ before starting another scrape.
 
 ## First-time setup
 
-Use Docker Compose v2. For validation, first [load data and build the views](../docs/README.md#run-the-first-page-on-windows).
-For an empty registry, start with **sfda_refresh** only when ready to collect all pages.
+Use Docker Compose v2. After the first build, you can check the existing
+data separately without triggering a scrape with `docker compose run --rm -T dbt test`.
 
 Airflow stores task history in the `airflow` database on the same PostgreSQL
 server as `drug_registry`. The setup script creates a separate login and saves
@@ -81,7 +84,7 @@ without the optional Airflow profile.
 | --- | --- |
 | Check the containers | `docker compose ps airflow postgres` |
 | Inspect DAG import errors | `docker compose exec -T airflow airflow dags list-import-errors` |
-| Trigger validation from the terminal | `docker compose exec -T airflow airflow dags trigger sfda_pipeline` |
+| Trigger a full scrape from the terminal | `docker compose exec -T airflow airflow dags trigger sfda_pipeline` |
 | Rebuild after changes to scraper code, dbt models or dependencies | `docker compose up -d --build --wait airflow` |
 | Stop Airflow after tasks finish | `docker compose stop airflow` |
 
@@ -96,5 +99,5 @@ The UI listens on loopback. It is intended for a trusted developer machine.
 Only load trusted DAGs because tasks have access to registry credentials.
 On Linux, the mounted output directory must be writable by container UID 50000.
 
-Both DAGs are manual. Each accepts one active run at a time. Keep catchup disabled
+The DAG is manual and accepts one active run at a time. Keep catchup disabled
 because scraping today's registry cannot reproduce a past snapshot.

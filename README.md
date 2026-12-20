@@ -39,7 +39,7 @@ For custom questions, ChatGPT can inspect dbt models, join datasets and calculat
 | [Data ingestion](src/drug_registry/pipeline.py) | Python, asyncio, HTTPX, Beautiful Soup | Fetch SFDA pages concurrently and extract drug details, prices and manufacturers. |
 | [Storage](src/drug_registry/exports/postgres/) | PostgreSQL 17, Psycopg | Preserve raw records and track drug prices and manufacturer relationships across scrapes. |
 | [Data modeling](dbt/models/) | SQL, dbt Core, dbt-postgres | Build analytical views for manufacturer portfolios, registration trends and changes between complete registry snapshots. |
-| [Orchestration](airflow/README.md) | Apache Airflow, LocalExecutor | Check existing data or coordinate a full scrape, database upload and dbt build from a local dashboard. |
+| [Orchestration](airflow/README.md) | Apache Airflow, LocalExecutor | Run a full scrape, upload the results and build and test dbt models from a local dashboard. |
 | [Analytics and reporting](dbt_mcp_service/) | Model Context Protocol (MCP), dbt-mcp, pglast | Let AI assistants discover models, run validated read-only SQL and export results as CSV. |
 | [Testing](tests/) | Python unittest, dbt tests | Check scraper behavior, database uploads, model logic and data integrity. |
 | [Deployment](compose.yaml) | Docker, Docker Compose | Run PostgreSQL and the MCP server alongside on-demand scraper and dbt jobs. |

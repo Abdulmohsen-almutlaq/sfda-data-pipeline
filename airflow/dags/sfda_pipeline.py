@@ -8,22 +8,17 @@ from airflow.sdk import DAG
 DBT = "/opt/airflow/jobs/bin/dbt"
 
 
-def workflow(name, description):
-    return DAG(
-        dag_id=name,
-        description=description,
-        start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        schedule=None,
-        catchup=False,
-        max_active_runs=1,
-        max_active_tasks=1,
-        tags=["sfda", "dbt"],
-        default_args={"do_xcom_push": False, "retries": 0},
-    )
-
-
-def check_connection():
-    return BashOperator(
+with DAG(
+    dag_id="sfda_pipeline",
+    description="Full SFDA scrape, PostgreSQL upload, dbt build and quality checks.",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    schedule=None,
+    catchup=False,
+    max_active_runs=1,
+    tags=["sfda", "dbt"],
+    default_args={"do_xcom_push": False, "retries": 0},
+) as dag:
+    check_connection = BashOperator(
         task_id="check_connection",
         bash_command=f"{DBT} debug --connection",
         cwd="/opt/sfda/dbt",
@@ -32,22 +27,6 @@ def check_connection():
         execution_timeout=timedelta(minutes=2),
     )
 
-
-# Keep the original ID so existing triggers still default to validation.
-with workflow(
-    "sfda_pipeline", "Validate the existing registry without scraping."
-) as validation:
-    check_connection() >> BashOperator(
-        task_id="test_existing",
-        bash_command=f"{DBT} test",
-        cwd="/opt/sfda/dbt",
-        execution_timeout=timedelta(minutes=15),
-    )
-
-
-with workflow(
-    "sfda_refresh", "Scrape all SFDA pages, upload and rebuild analytics."
-) as refresh:
     # One invocation creates one archived run. Never retry a scrape automatically.
     scrape_and_load = BashOperator(
         task_id="scrape_and_load",
@@ -62,4 +41,4 @@ with workflow(
         execution_timeout=timedelta(minutes=30),
     )
 
-    check_connection() >> scrape_and_load >> build_and_test
+    check_connection >> scrape_and_load >> build_and_test
