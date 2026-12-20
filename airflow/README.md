@@ -80,6 +80,13 @@ without the optional Airflow profile.
 
 ## Operate locally
 
+Run ` .\scripts\watch_airflow.ps1 ` in PowerShell from the project root.
+It shows recent task output and follows new events until you press Ctrl+C.
+Add `-History` to print only the matching lines from the last 500 Docker log
+entries. For previous containers, open **Runs → task → Logs** in Airflow.
+The scraper reports every 15 seconds during page collection. The ETA covers
+fetching only. CSV export, PostgreSQL upload and dbt follow separately.
+
 | Goal | Command from the project root |
 | --- | --- |
 | Check the containers | `docker compose ps airflow postgres` |

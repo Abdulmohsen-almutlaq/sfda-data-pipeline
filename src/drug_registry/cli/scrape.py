@@ -33,6 +33,7 @@ def main() -> int:
             )
             archived = archive_successful_run(output, summary)
             print(f"Successful run archived at {archived}", flush=True)
+            print("SFDA loading dimensions and snapshot into PostgreSQL", flush=True)
             import_dimensions(output.parent)
             result = upload_completed_run(archived)
             print(f"Uploaded {result.rows} drugs for run {result.run_id}.", flush=True)

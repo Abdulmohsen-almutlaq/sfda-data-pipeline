@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 from typing import TextIO
 from uuid import uuid4
 
@@ -92,6 +93,18 @@ def _save_records(
     staging_file.flush()
 
 
+def _log_progress(done: int, total: int, seconds: float, summary: ScrapeSummary) -> None:
+    rate = done / seconds if seconds > 0 else 0
+    eta = f"{(total - done) / rate:.0f}s" if rate else "unknown"
+    print(
+        f"SFDA progress | {done}/{total} pages ({100 * done / total:.1f}%)"
+        f" | rows {summary.drugs} | {rate:.1f} pages/s"
+        f" | elapsed {seconds:.0f}s | fetch ETA {eta}"
+        f" | failed pages {summary.failed_pages}, details {summary.failed_details}",
+        flush=True,
+    )
+
+
 async def _collect_pages(
     client: httpx.AsyncClient,
     semaphore: asyncio.Semaphore,
@@ -105,6 +118,12 @@ async def _collect_pages(
     page_numbers = iter(pages)
     pending = set()
     seen_urls = set()
+    interactive = console.is_terminal
+    started = monotonic()
+    next_report = started + 15
+    done = 0
+    if not interactive:
+        print(f"SFDA fetching {len(pages)} pages | run {summary.scrape_run_id}", flush=True)
 
     def schedule_next_page() -> None:
         page = next(page_numbers, None)
@@ -125,11 +144,13 @@ async def _collect_pages(
             TimeElapsedColumn(),
             TimeRemainingColumn(),
             console=console,
+            disable=not interactive,
         ) as progress:
             progress_task = progress.add_task("Scraping drug list...", total=len(pages))
             while pending:
                 completed, pending = await asyncio.wait(
-                    pending, return_when=asyncio.FIRST_COMPLETED
+                    pending, return_when=asyncio.FIRST_COMPLETED,
+                    timeout=None if interactive else max(0, next_report - monotonic()),
                 )
                 for task in completed:
                     try:
@@ -140,7 +161,12 @@ async def _collect_pages(
                     else:
                         _save_records(records, staging_file, seen_urls, summary)
                     progress.advance(progress_task)
+                    done += 1
                     schedule_next_page()
+                now = monotonic()
+                if not interactive and (now >= next_report or not pending):
+                    _log_progress(done, len(pages), now - started, summary)
+                    next_report = now + 15
     finally:
         # Finish cancellation before the HTTP client and staging file close.
         for task in pending:
@@ -200,6 +226,8 @@ async def scrape(
     ) as client:
         first_page_html = None
         if end is None:
+            if not console.is_terminal:
+                print("SFDA discovering page count", flush=True)
             first_page_html = await request_html(client, semaphore, BASE_URL, {"page": 0})
             end = discover_last_page(first_page_html)
         if end < start:
@@ -218,6 +246,8 @@ async def scrape(
                 )
         finally:
             # Retain staging data if conversion fails so it can be recovered.
+            if not console.is_terminal:
+                print("SFDA writing CSV and updating dimensions", flush=True)
             export_csv(staging_path, output, summary.max_manufacturers)
             updates = update_dimensions(output)
             summary.new_manufacturers = updates.manufacturers

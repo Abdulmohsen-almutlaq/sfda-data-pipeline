@@ -145,8 +145,12 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "drugs.csv"
             with patch("drug_registry.pipeline.httpx.AsyncClient", return_value=client):
-                with patch("drug_registry.pipeline.console", Console(file=io.StringIO())):
+                with patch("drug_registry.pipeline.console", Console(file=io.StringIO())), patch(
+                    "sys.stdout", new_callable=io.StringIO
+                ) as log:
                     summary = await scrape(0, None, 2, output)
+                self.assertIn("1/1 pages (100.0%) | rows 1", log.getvalue())
+                self.assertIn("fetch ETA 0s", log.getvalue())
             self.assertTrue(output.is_file())
             self.assertTrue((output.parent / "dim_drug.csv").is_file())
         self.assertEqual(calls, ["/en/drugs-list", "/en/details_data"])
