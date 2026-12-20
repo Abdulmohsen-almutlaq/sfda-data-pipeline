@@ -1,0 +1,86 @@
+name: SFDA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-mcp:
+    name: Python quality and MCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Python syntax, imports and undefined names
+        run: pipx run --spec ruff==0.14.10 ruff check --select E9,F,I .
+      - name: Build and test the MCP image
+        run: |
+          docker build -f dbt_mcp_service/Dockerfile -t sfda-ci-mcp .
+          docker run --rm --network none -v "$PWD/dbt_mcp_service/tests:/app/dbt_mcp_service/tests:ro" sfda-ci-mcp python -m unittest discover -s dbt_mcp_service/tests -v
+
+  registry:
+    name: Scraper, PostgreSQL and dbt
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_DB: sfda_ci
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci_only
+      TEST_DATABASE_URL: postgresql://ci:ci_only@postgres:5432/sfda_ci
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build job images and start temporary PostgreSQL
+        run: |
+          docker compose build scraper dbt
+          docker compose up -d --wait postgres
+      - name: Run scraper and database tests
+        run: |
+          docker compose run --rm -T -e TEST_DATABASE_URL -v "$PWD/tests:/app/tests:ro" --entrypoint python scraper -m unittest discover -s tests -v
+      - name: Load synthetic registry and test dbt models
+        run: |
+          docker compose run --rm -T --entrypoint python scraper - < tests/ci_registry.py
+          docker compose run --rm -T dbt build --fail-fast
+      - name: Remove temporary runner resources
+        if: always()
+        run: docker compose down --volumes
+
+  airflow:
+    name: Docker Compose and Airflow DAG
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate all service profiles
+        run: docker compose --profile '*' config --quiet
+      - name: Build Airflow and verify the workflow without triggering it
+        run: |
+          docker build -f airflow/Dockerfile -t sfda-ci-airflow .
+          docker run --rm -i --network none --entrypoint python \
+            -v "$PWD/airflow/dags:/opt/airflow/dags:ro" sfda-ci-airflow - <<'PY'
+          from airflow.dag_processing.dagbag import DagBag
+
+          bag = DagBag(dag_folder="/opt/airflow/dags")
+          assert not bag.import_errors, bag.import_errors
+          dag = bag.dags["sfda_pipeline"]
+          assert dag.max_active_runs == 1
+          assert {t.task_id: t.downstream_task_ids for t in dag.tasks} == {
+              "check_connection": {"scrape_and_load"},
+              "scrape_and_load": {"build_and_test"},
+              "build_and_test": set(),
+          }
+          PY
